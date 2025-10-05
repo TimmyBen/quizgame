@@ -1,41 +1,58 @@
 package main
 
 import (
+	// "encoding/csv"
 	"encoding/csv"
 	"flag"
 	"fmt"
 	"os"
 	"strings"
+	"time"
 )
 
 func main() {
-	csvFilename := flag.String("csv", "problems.csv", "a csv in the format of 'question,answer")
+	csvFilename := flag.String("csv", "problems.csv", "a csv file in the format of 'question,answer'")
+	timeLimit := flag.Int("timelimit", 10, "time limit for the quiz in seconds")
+
 	flag.Parse()
+	// fmt.Println(*csvFilename, *timeLimit)
 
-	file, err := os.Open(*csvFilename)
+	f, err := os.Open(*csvFilename)
 	if err != nil {
-		fmt.Printf("Failed to open csv file: %s\n", *csvFilename)
-		os.Exit(1)
+		exit(fmt.Sprintf("Failed to open csv %s\n", *csvFilename))
 	}
-	r := csv.NewReader(file)
-	lines, err := r.ReadAll()
+	csvReader := csv.NewReader(f)
+	lines, err := csvReader.ReadAll()
 	if err != nil {
-		fmt.Println("Failed to parse csv")
-		os.Exit(1)
+		exit("Failed to parse provided csv file")
 	}
-
 	problems := parseLines(lines)
 
-	correct := 0
-	for i, p := range problems {
-		fmt.Printf("Problem #%d: %s = \n", i+1, p.q)
-		var answer string
-		fmt.Scanf("%s\n", &answer)
-		if answer == p.a {
-			correct++
+	counter := 0
+	timer := time.NewTimer(time.Duration(*timeLimit) * time.Second)
+
+	for i, problem := range problems {
+		fmt.Printf("Problem #%d: %s\n", i+1, problem.q)
+		answerCh := make(chan string)
+		go func() {
+			var answer string
+			fmt.Scanf("%s", &answer)
+			answerCh <- answer
+		}()
+
+		select {
+		case <-timer.C:
+			fmt.Printf("You scored %d out of %d.\n", counter, len(problems))
+			return
+		case answer := <-answerCh:
+			if answer == problem.a {
+				counter++
+			}
 		}
+
 	}
-	fmt.Printf("You scored %d out of %d.\n", correct, len(problems))
+	fmt.Printf("You scored %d out of %d.\n", counter, len(problems))
+
 }
 
 func parseLines(lines [][]string) []problem {
@@ -52,4 +69,9 @@ func parseLines(lines [][]string) []problem {
 type problem struct {
 	q string
 	a string
+}
+
+func exit(message string) {
+	fmt.Print(message)
+	os.Exit(1)
 }
